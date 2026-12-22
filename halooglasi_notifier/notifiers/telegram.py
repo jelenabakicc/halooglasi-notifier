@@ -1,10 +1,12 @@
 import logging
 import time
 from collections.abc import Sequence
+from html import escape
 
 import requests
 
 from ..models import Listing
+from .base import NotificationError
 
 log = logging.getLogger(__name__)
 
@@ -38,29 +40,31 @@ class TelegramNotifier:
             "disable_web_page_preview": False,
         }
         for _ in range(MAX_ATTEMPTS):
-            resp = requests.post(self._url, json=payload, timeout=15)
-            if resp.status_code == 429:
+            try:
+                resp = requests.post(self._url, json=payload, timeout=15)
+                if resp.status_code != 429:
+                    break
                 retry_after = resp.json().get("parameters", {}).get("retry_after", 5)
-                log.warning("Telegram rate limit hit, waiting %ss …", retry_after)
-                time.sleep(retry_after + 1)
-                continue
-            if not resp.ok:
-                log.error("Telegram error: %s", resp.text)
-            return
-        log.error("Telegram: giving up after repeated rate limiting")
+            except requests.RequestException as error:
+                # the original message contains the URL with the bot token
+                raise NotificationError(f"Telegram: {type(error).__name__}") from None
+            log.warning("Telegram rate limit hit, waiting %ss …", retry_after)
+            time.sleep(retry_after + 1)
+        if not resp.ok:
+            raise NotificationError(f"Telegram: {resp.text}")
 
 
 def format_listing(listing: Listing) -> str:
     lines = [
         f"🏠 <b>Novi stan na {listing.source}!</b>",
         "",
-        f"<b>{listing.title}</b>",
-        f"📍 {listing.location}",
-        f"💰 {listing.price}",
-        f"📐 {listing.sqm}",
+        f"<b>{escape(listing.title)}</b>",
+        f"📍 {escape(listing.location)}",
+        f"💰 {escape(listing.price)}",
+        f"📐 {escape(listing.sqm)}",
     ]
     if listing.date and listing.date != "—":
         lines.append(f"📅 {listing.date}")
     lines.append("")
-    lines.append(f'🔗 <a href="{listing.url}">Pogledaj oglas</a>')
+    lines.append(f'🔗 <a href="{escape(listing.url)}">Pogledaj oglas</a>')
     return "\n".join(lines)

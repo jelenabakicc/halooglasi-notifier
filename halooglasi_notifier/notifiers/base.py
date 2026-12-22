@@ -4,6 +4,10 @@ from typing import Protocol
 from ..models import Listing
 
 
+class NotificationError(Exception):
+    pass
+
+
 class Notifier(Protocol):
     def notify_listing(self, listing: Listing) -> None: ...
 

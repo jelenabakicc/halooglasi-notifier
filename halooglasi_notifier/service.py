@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from .filters import LocationFilter
 from .models import Listing
-from .notifiers import Notifier
+from .notifiers import NotificationError, Notifier
 from .sources import ListingSource
 from .storage import SeenStore
 
@@ -28,46 +28,59 @@ class ListingMonitor:
 
     def check(self) -> None:
         seen = self._store.load()
-        listings = self._fetch_all()
+        new: list[Listing] = []
+        started: dict[str, list[Listing]] = {}
 
-        if not seen:
-            self._start_tracking(listings)
-            return
+        for source in self._sources:
+            listings = self._fetch(source)
+            if any(id.startswith(f"{source.prefix}:") for id in seen):
+                new.extend(listing for listing in listings if listing.id not in seen)
+            elif listings:
+                # first time on this site, don't spam with everything already there
+                started[source.name] = listings
 
-        new = [
-            listing
-            for listing in listings
-            if listing.id not in seen and not self._filter.excludes(listing)
-        ]
-        if new:
-            log.info("Found %d new listing(s)!", len(new))
-            for listing in new:
-                self._notifier.notify_listing(listing)
-                time.sleep(NOTIFY_DELAY)
-        else:
-            log.info("No new listings.")
+        if started:
+            seen.update(listing.id for listings in started.values() for listing in listings)
+            self._store.save(seen)
+            self._report_start(started)
 
-        self._store.save(seen | {listing.id for listing in listings})
+        excluded = {listing.id for listing in new if self._filter.excludes(listing)}
+        to_send = [listing for listing in new if listing.id not in excluded]
+        log.info("Found %d new listing(s).", len(to_send))
 
-    def _start_tracking(self, listings: list[Listing]) -> None:
-        # first run, don't spam with everything already on the site
+        # failed ones stay out of seen, so the next check tries them again
+        sent = {listing.id for listing in to_send if self._send(listing)}
+        self._store.save(seen | excluded | sent)
+
+    def _report_start(self, started: dict[str, list[Listing]]) -> None:
+        listings = [listing for found in started.values() for listing in found]
         excluded = sum(self._filter.excludes(listing) for listing in listings)
         tracked = len(listings) - excluded
         log.info("First run – saving %d existing listings without notifying.", tracked)
-        self._store.save({listing.id for listing in listings})
-        self._notifier.notify_started(
-            sources=[source.name for source in self._sources],
-            tracked=tracked,
-            excluded=excluded,
-            locations=self._filter.excluded,
-        )
+        try:
+            self._notifier.notify_started(
+                sources=list(started),
+                tracked=tracked,
+                excluded=excluded,
+                locations=self._filter.excluded,
+            )
+        except NotificationError as error:
+            log.error("Start message not sent: %s", error)
 
-    def _fetch_all(self) -> list[Listing]:
-        listings: list[Listing] = []
-        for source in self._sources:
-            try:
-                listings.extend(source.fetch())
-            except Exception:
-                log.exception("Error fetching from %s", source.name)
+    def _send(self, listing: Listing) -> bool:
+        try:
+            self._notifier.notify_listing(listing)
+        except NotificationError as error:
+            log.error("Listing %s not sent: %s", listing.id, error)
+            return False
+        time.sleep(NOTIFY_DELAY)
+        return True
+
+    def _fetch(self, source: ListingSource) -> list[Listing]:
+        try:
+            listings = source.fetch()
+        except Exception:
+            log.exception("Error fetching from %s", source.name)
+            return []
         # the same ad can show up on two pages
         return list({listing.id: listing for listing in listings}.values())

@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from halooglasi_notifier.notifiers import TelegramNotifier
+from halooglasi_notifier.notifiers import NotificationError, TelegramNotifier
 
 
 class FakeResponse:
@@ -16,13 +16,16 @@ class FakeResponse:
 
 @pytest.fixture
 def telegram(monkeypatch):
-    def fake_api(*statuses):
-        replies = [FakeResponse(status) for status in statuses]
+    def fake_api(*replies):
+        replies = list(replies)
         calls = []
 
         def post(url, json, timeout):
             calls.append((url, json))
-            return replies.pop(0)
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return FakeResponse(reply)
 
         monkeypatch.setattr(requests, "post", post)
         return calls
@@ -49,3 +52,29 @@ def test_resends_after_rate_limit(telegram, make_listing):
 
     assert len(calls) == 2
     assert calls[0] == calls[1]
+
+
+def test_escapes_html_in_listing(telegram, make_listing):
+    calls = telegram(200)
+
+    TelegramNotifier("token", "42").notify_listing(
+        make_listing(title="Stan <45m2 & terasa", url="https://example.com/?a=1&b=2")
+    )
+
+    text = calls[0][1]["text"]
+    assert "<b>Stan &lt;45m2 &amp; terasa</b>" in text
+    assert 'href="https://example.com/?a=1&amp;b=2"' in text
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [(400,), (429, 429, 429), (requests.ConnectionError("failed: /bottoken/sendMessage"),)],
+    ids=["rejected", "rate limited", "offline"],
+)
+def test_failed_sending_raises_without_leaking_token(telegram, make_listing, replies):
+    telegram(*replies)
+
+    with pytest.raises(NotificationError) as error:
+        TelegramNotifier("token", "42").notify_listing(make_listing())
+
+    assert "bottoken" not in str(error.value)
