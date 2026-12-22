@@ -14,5 +14,12 @@ dependencies = [
     "requests~=2.33",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest~=9.0"]
+
 [tool.setuptools.packages.find]
 include = ["halooglasi_notifier*"]
+
+[tool.pytest]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -42,9 +42,19 @@ halooglasi_notifier/
   models.py          the Listing model
   config.py          settings
   app.py             puts it all together
+tests/               pytest tests and HTML samples
 ```
 
 To add another website, create a class in `sources/` and add it to the list in `app.py`.
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+They run on saved HTML samples, so no internet or Telegram bot is needed.
 
 ## Author
 
