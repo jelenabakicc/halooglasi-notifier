@@ -2,7 +2,7 @@ import logging
 import random
 import time
 from abc import ABC, abstractmethod
-from typing import Protocol
+from typing import Final, Protocol
 
 from bs4 import BeautifulSoup, Tag
 from curl_cffi import requests as cffi_requests
@@ -12,7 +12,9 @@ from ..models import Listing
 
 log = logging.getLogger(__name__)
 
-BROWSER = "chrome120"  # plain requests get a 403
+Session = cffi_requests.Session[cffi_requests.Response]
+
+BROWSER: Final = "chrome120"  # plain requests get a 403
 REQUEST_TIMEOUT = 30  # seconds
 MAX_ATTEMPTS = 3
 MAX_PAGES = 50
@@ -43,9 +45,7 @@ class PagedSource(ABC):
             cards = self.find_cards(BeautifulSoup(html, "html.parser"))
             if not cards:
                 break
-            listings.extend(
-                listing for card in cards if (listing := self.parse_card(card))
-            )
+            listings.extend(listing for card in cards if (listing := self.parse_card(card)))
             time.sleep(random.uniform(*self.page_delay))
         else:
             log.warning("%s: stopped after %d pages.", self.name, MAX_PAGES)
@@ -53,10 +53,10 @@ class PagedSource(ABC):
         log.info("%s: found %d listings across %d page(s).", self.name, len(listings), page)
         return listings
 
-    def open_session(self) -> cffi_requests.Session:
-        return cffi_requests.Session(impersonate=BROWSER)
+    def open_session(self) -> Session:
+        return Session(impersonate=BROWSER)
 
-    def fetch_page(self, session: cffi_requests.Session, url: str) -> str:
+    def fetch_page(self, session: Session, url: str) -> str:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 resp = session.get(url, timeout=REQUEST_TIMEOUT)

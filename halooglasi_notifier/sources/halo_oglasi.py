@@ -3,11 +3,10 @@ import random
 import time
 
 from bs4 import BeautifulSoup, Tag
-from curl_cffi import requests as cffi_requests
 from curl_cffi.requests.exceptions import RequestException
 
 from ..models import Listing
-from .base import REQUEST_TIMEOUT, PagedSource
+from .base import REQUEST_TIMEOUT, PagedSource, Session
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ class HaloOglasiSource(PagedSource):
     )
     page_delay = (2, 5)
 
-    def open_session(self) -> cffi_requests.Session:
+    def open_session(self) -> Session:
         session = super().open_session()
         # homepage sets the cookies
         log.info("Establishing session via homepage …")
