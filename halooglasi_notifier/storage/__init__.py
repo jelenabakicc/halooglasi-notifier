@@ -1,4 +1,4 @@
-from .base import SeenStore
-from .json_file import JsonSeenStore
+from .base import ListingStore
+from .postgres import PostgresListingStore, connect
 
-__all__ = ["JsonSeenStore", "SeenStore"]
+__all__ = ["ListingStore", "PostgresListingStore", "connect"]

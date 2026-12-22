@@ -6,7 +6,7 @@ from .filters import LocationFilter
 from .notifiers import TelegramNotifier
 from .service import ListingMonitor
 from .sources import CetiriZidaSource, HaloOglasiSource
-from .storage import JsonSeenStore
+from .storage import PostgresListingStore, connect
 
 log = logging.getLogger(__name__)
 
@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 def build_monitor(settings: Settings) -> ListingMonitor:
     return ListingMonitor(
         sources=[HaloOglasiSource(), CetiriZidaSource()],
-        store=JsonSeenStore(settings.seen_file),
+        store=PostgresListingStore(connect(settings.database_url)),
         notifier=TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id),
         location_filter=LocationFilter(settings.excluded_locations),
     )

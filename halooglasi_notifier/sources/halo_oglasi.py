@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup, Tag
 from curl_cffi.requests.exceptions import RequestException
 
 from ..models import Listing
-from .base import REQUEST_TIMEOUT, PagedSource, Session
+from .base import REQUEST_TIMEOUT, PagedSource, Session, parse_number
 
 log = logging.getLogger(__name__)
 
@@ -40,14 +40,13 @@ class HaloOglasiSource(PagedSource):
         time.sleep(random.uniform(2, 4))
         return session
 
-    def find_cards(self, soup: BeautifulSoup) -> list[Tag]:
+    def parse_page(self, html: str) -> list[Listing]:
+        soup = BeautifulSoup(html, "html.parser")
         # there is also a hidden list for the map view
-        container = soup.select_one("#ad-list-2")
-        if container is None:
-            return []
-        return list(container.select("div.product-item.product-list-item"))
+        cards = soup.select("#ad-list-2 div.product-item.product-list-item")
+        return [listing for card in cards if (listing := self._parse_card(card))]
 
-    def parse_card(self, card: Tag) -> Listing | None:
+    def _parse_card(self, card: Tag) -> Listing | None:
         title_el = card.select_one("h3.product-title a")
         if not title_el:
             return None
@@ -57,14 +56,10 @@ class HaloOglasiSource(PagedSource):
 
         places = [li.get_text(strip=True) for li in card.select("ul.subtitle-places li")]
         price_el = card.select_one("div.central-feature span[data-value]")
-        date_el = card.select_one("span.publish-date")
-
+        price = parse_number(price_el.get_text()) if price_el else None
         # first feature is the size
-        sqm = "N/A"
-        features = card.select("ul.product-features li .value-wrapper")
-        if features:
-            raw = features[0].get_text(strip=True)
-            sqm = raw.replace("Kvadratura", "").replace("m2", "m²").strip()
+        area_el = card.select_one("ul.product-features li .value-wrapper")
+        date_el = card.select_one("span.publish-date")
 
         return Listing(
             id=f"{self.prefix}:{card.get('data-id', '')}",
@@ -72,7 +67,7 @@ class HaloOglasiSource(PagedSource):
             title=title_el.get_text(strip=True),
             url=url,
             location=", ".join(places),
-            price=price_el.get_text(strip=True) if price_el else "N/A",
-            sqm=sqm,
-            date=date_el.get_text(strip=True) if date_el else "N/A",
+            price=int(price) if price is not None else None,
+            area=parse_number(area_el.get_text()) if area_el else None,
+            published=date_el.get_text(strip=True) if date_el else "",
         )

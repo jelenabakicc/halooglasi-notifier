@@ -55,16 +55,20 @@ class TelegramNotifier:
 
 
 def format_listing(listing: Listing) -> str:
+    price = f"{listing.price} €" if listing.price is not None else "N/A"
+    size = [f"{listing.area.normalize():f} m²"] if listing.area is not None else []
+    if listing.details:
+        size.append(listing.details)
     lines = [
         f"🏠 <b>Novi stan na {listing.source}!</b>",
         "",
         f"<b>{escape(listing.title)}</b>",
         f"📍 {escape(listing.location)}",
-        f"💰 {escape(listing.price)}",
-        f"📐 {escape(listing.sqm)}",
+        f"💰 {price}",
+        f"📐 {escape(', '.join(size) or 'N/A')}",
     ]
-    if listing.date and listing.date != "—":
-        lines.append(f"📅 {listing.date}")
+    if listing.published:
+        lines.append(f"📅 {listing.published}")
     lines.append("")
     lines.append(f'🔗 <a href="{escape(listing.url)}">Pogledaj oglas</a>')
     return "\n".join(lines)

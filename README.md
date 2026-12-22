@@ -6,22 +6,21 @@ Currently covers [halooglasi.com](https://www.halooglasi.com) and [4zida.rs](htt
 
 ## Running it
 
-You need Python 3.12+ and a Telegram bot (create one with [@BotFather](https://t.me/BotFather)).
+You need Docker and a Telegram bot (create one with [@BotFather](https://t.me/BotFather)).
 
 ```bash
-pip install .
-export TELEGRAM_BOT_TOKEN=...
-export TELEGRAM_CHAT_ID=...
-python main.py
+cp .env.example .env   # fill in your values
+docker compose up -d --build
 ```
 
 The first run only saves the apartments that are already listed. After that, you get a message for each new one.
 
+To run it without Docker, install it with `pip install .`, set `DATABASE_URL` along with the Telegram variables, then run `alembic upgrade head` and `python main.py`.
+
 Optional settings:
 
 - `CHECK_INTERVAL` - seconds between checks, default 1800
-- `RUN_ONCE=1` - check once and exit, useful for cron
-- `SEEN_FILE` - where to keep the ads you've already seen, default `seen_ids.json`
+- `RUN_ONCE=1` - check once and exit, for cron without Docker
 
 ## Search criteria
 
@@ -35,26 +34,33 @@ To change this, edit `search_url` in `sources/halo_oglasi.py` and `sources/cetir
 main.py              entry point
 halooglasi_notifier/
   sources/           one module per website
-  storage/           remembers seen ads
+  storage/           PostgreSQL tables and queries
   notifiers/         sends messages
   service.py         main flow: fetch, filter, notify
   filters.py         excluded locations
   models.py          the Listing model
   config.py          settings
   app.py             puts it all together
+migrations/          database schema changes (Alembic)
 tests/               pytest tests and HTML samples
 ```
 
 To add another website, create a class in `sources/` and add it to the list in `app.py`.
 
+## Data
+
+Every ad is stored in PostgreSQL with its price, size and location. When a price changes, the new one is added to `price_history`.
+
 ## Tests
 
 ```bash
 pip install -e ".[dev]"
+docker compose up -d --wait test-db
+export TEST_DATABASE_URL=postgresql://postgres:test@localhost:5434/test
 pytest
 ```
 
-They run on saved HTML samples, so no internet or Telegram bot is needed.
+They run on saved HTML samples, so no Telegram bot is needed. Without `TEST_DATABASE_URL` the database tests are skipped.
 
 ## Author
 

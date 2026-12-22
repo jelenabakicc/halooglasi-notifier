@@ -1,10 +1,11 @@
 import logging
 import random
+import re
 import time
 from abc import ABC, abstractmethod
+from decimal import Decimal
 from typing import Final, Protocol
 
-from bs4 import BeautifulSoup, Tag
 from curl_cffi import requests as cffi_requests
 from curl_cffi.requests.exceptions import RequestException
 
@@ -18,6 +19,14 @@ BROWSER: Final = "chrome120"  # plain requests get a 403
 REQUEST_TIMEOUT = 30  # seconds
 MAX_ATTEMPTS = 3
 MAX_PAGES = 50
+
+
+def parse_number(text: str) -> Decimal | None:
+    """Reads Serbian number format, e.g. "1.200,50 €"."""
+    match = re.search(r"\d[\d.]*(,\d+)?", text)
+    if not match:
+        return None
+    return Decimal(match.group().replace(".", "").replace(",", "."))
 
 
 class ListingSource(Protocol):
@@ -42,10 +51,10 @@ class PagedSource(ABC):
         for page in range(1, MAX_PAGES + 1):
             log.info("Fetching %s page %d …", self.name, page)
             html = self.fetch_page(session, self.search_url.format(page=page))
-            cards = self.find_cards(BeautifulSoup(html, "html.parser"))
-            if not cards:
+            found = self.parse_page(html)
+            if not found:
                 break
-            listings.extend(listing for card in cards if (listing := self.parse_card(card)))
+            listings.extend(found)
             time.sleep(random.uniform(*self.page_delay))
         else:
             log.warning("%s: stopped after %d pages.", self.name, MAX_PAGES)
@@ -71,7 +80,4 @@ class PagedSource(ABC):
         raise AssertionError("unreachable")
 
     @abstractmethod
-    def find_cards(self, soup: BeautifulSoup) -> list[Tag]: ...
-
-    @abstractmethod
-    def parse_card(self, card: Tag) -> Listing | None: ...
+    def parse_page(self, html: str) -> list[Listing]: ...

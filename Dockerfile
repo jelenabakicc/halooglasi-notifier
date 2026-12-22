@@ -4,6 +4,10 @@ WORKDIR /app
 
 COPY pyproject.toml main.py ./
 COPY halooglasi_notifier ./halooglasi_notifier
+COPY migrations ./migrations
 RUN pip install --no-cache-dir .
 
-CMD ["python", "-u", "main.py"]
+RUN useradd --no-create-home notifier
+USER notifier
+
+CMD ["sh", "-c", "alembic upgrade head && exec python -u main.py"]

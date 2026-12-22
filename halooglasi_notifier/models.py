@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -9,6 +11,7 @@ class Listing(BaseModel):
     title: str
     url: str
     location: str
-    price: str
-    sqm: str
-    date: str
+    price: int | None = None  # EUR
+    area: Decimal | None = None  # m²
+    details: str = ""  # rooms, floor, heating...
+    published: str = ""

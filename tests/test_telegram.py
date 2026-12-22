@@ -45,6 +45,16 @@ def test_sends_listing_details(telegram, make_listing):
         assert detail in payload["text"]
 
 
+def test_missing_price_and_size(telegram, make_listing):
+    calls = telegram(200)
+
+    TelegramNotifier("token", "42").notify_listing(make_listing(price=None, area=None))
+
+    text = calls[0][1]["text"]
+    assert "💰 N/A" in text
+    assert "📐 N/A" in text
+
+
 def test_resends_after_rate_limit(telegram, make_listing):
     calls = telegram(429, 200)
 

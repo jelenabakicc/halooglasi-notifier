@@ -1,6 +1,5 @@
 import os
 from collections.abc import Mapping
-from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
@@ -13,9 +12,9 @@ class Settings(BaseModel):
 
     telegram_bot_token: str
     telegram_chat_id: str
+    database_url: str
     check_interval: int = DEFAULT_CHECK_INTERVAL
     run_once: bool = False
-    seen_file: Path = Path("seen_ids.json")
     excluded_locations: tuple[str, ...] = EXCLUDED_LOCATIONS
 
     @classmethod
@@ -23,7 +22,7 @@ class Settings(BaseModel):
         return cls(
             telegram_bot_token=env["TELEGRAM_BOT_TOKEN"],
             telegram_chat_id=env["TELEGRAM_CHAT_ID"],
+            database_url=env["DATABASE_URL"],
             check_interval=int(env.get("CHECK_INTERVAL", DEFAULT_CHECK_INTERVAL)),
             run_once=env.get("RUN_ONCE", "0") == "1",
-            seen_file=Path(env.get("SEEN_FILE", "seen_ids.json")),
         )

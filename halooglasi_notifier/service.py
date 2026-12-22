@@ -6,7 +6,7 @@ from .filters import LocationFilter
 from .models import Listing
 from .notifiers import NotificationError, Notifier
 from .sources import ListingSource
-from .storage import SeenStore
+from .storage import ListingStore
 
 log = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ class ListingMonitor:
     def __init__(
         self,
         sources: Sequence[ListingSource],
-        store: SeenStore,
+        store: ListingStore,
         notifier: Notifier,
         location_filter: LocationFilter,
     ) -> None:
@@ -27,30 +27,33 @@ class ListingMonitor:
         self._filter = location_filter
 
     def check(self) -> None:
-        seen = self._store.load()
+        known = self._store.known_ids()
         new: list[Listing] = []
         started: dict[str, list[Listing]] = {}
 
         for source in self._sources:
             listings = self._fetch(source)
-            if any(id.startswith(f"{source.prefix}:") for id in seen):
-                new.extend(listing for listing in listings if listing.id not in seen)
+            if any(id.startswith(f"{source.prefix}:") for id in known):
+                new.extend(listing for listing in listings if listing.id not in known)
+                # keeps the prices up to date
+                self._store.save(listing for listing in listings if listing.id in known)
             elif listings:
                 # first time on this site, don't spam with everything already there
                 started[source.name] = listings
 
         if started:
-            seen.update(listing.id for listings in started.values() for listing in listings)
-            self._store.save(seen)
+            self._store.save(listing for listings in started.values() for listing in listings)
             self._report_start(started)
 
-        excluded = {listing.id for listing in new if self._filter.excludes(listing)}
-        to_send = [listing for listing in new if listing.id not in excluded]
+        excluded = [listing for listing in new if self._filter.excludes(listing)]
+        self._store.save(excluded)
+        to_send = [listing for listing in new if listing not in excluded]
         log.info("Found %d new listing(s).", len(to_send))
 
-        # failed ones stay out of seen, so the next check tries them again
-        sent = {listing.id for listing in to_send if self._send(listing)}
-        self._store.save(seen | excluded | sent)
+        for listing in to_send:
+            # if sending fails it isn't saved, so the next check tries again
+            if self._send(listing):
+                self._store.save([listing])
 
     def _report_start(self, started: dict[str, list[Listing]]) -> None:
         listings = [listing for found in started.values() for listing in found]

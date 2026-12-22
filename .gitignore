@@ -6,3 +6,4 @@ venv/
 .env
 *.log
 CLAUDE.md
+seen_ids.json

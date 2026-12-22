@@ -1,4 +1,5 @@
 import time
+from decimal import Decimal
 
 import pytest
 
@@ -18,9 +19,9 @@ def make_listing():
             "title": "Dvosoban stan",
             "url": "https://example.com/1",
             "location": "Beograd, Opština Vračar",
-            "price": "500 €",
-            "sqm": "45 m²",
-            "date": "22.12.2026.",
+            "price": 500,
+            "area": Decimal(45),
+            "published": "22.12.2026.",
         }
         return Listing(id=id, **(defaults | fields))
 

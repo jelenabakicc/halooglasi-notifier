@@ -1,11 +1,11 @@
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from bs4 import BeautifulSoup
 from curl_cffi.requests.exceptions import HTTPError, Timeout
 
 from halooglasi_notifier.sources import CetiriZidaSource, HaloOglasiSource
-from halooglasi_notifier.sources.base import MAX_PAGES
+from halooglasi_notifier.sources.base import MAX_PAGES, parse_number
 
 FIXTURES = Path(__file__).parent / "fixtures"
 HALO_PAGE = (FIXTURES / "halo_oglasi.html").read_text(encoding="utf-8")
@@ -35,35 +35,39 @@ class FakeSession:
         return response
 
 
-def parse_page(source, html):
-    cards = source.find_cards(BeautifulSoup(html, "html.parser"))
-    return [source.parse_card(card) for card in cards]
-
-
 def test_halo_oglasi_parsing():
-    first, banner, last = parse_page(HaloOglasiSource(), HALO_PAGE)
+    # the page also has a banner and a hidden list, both should be skipped
+    first, last = HaloOglasiSource().parse_page(HALO_PAGE)
 
     assert first.id == "halo:5425647788274"
     assert first.title == "KOMPLETNO nov, LUX stan,dvosoban,45m2-Nova Altina"
     assert first.url.startswith("https://www.halooglasi.com/nekretnine/")
     assert first.location == "Beograd, Opština Zemun, Altina, Ugrinovački put"
-    assert first.price == "500\xa0€"
-    assert first.sqm == "45\xa0m²"
-    assert first.date == "22.12.2026."
-    assert banner is None
+    assert first.price == 500
+    assert first.area == 45
+    assert first.published == "22.12.2026."
     assert last.id == "halo:5425646101740"
 
 
 def test_4zida_parsing():
-    first, last = parse_page(CetiriZidaSource(), ZIDA_PAGE)
+    first, last = CetiriZidaSource().parse_page(ZIDA_PAGE)
 
     assert first.id == "4zida:6b2a6dddd1d21d9ebf069fbf"
     assert first.title == "Ivankovačka"
     assert first.url.startswith("https://www.4zida.rs/izdavanje-stanova/")
     assert first.location == "Poštanska Štedionica, Palilula opština, Beograd"
-    assert first.price == "500\xa0€"
-    assert first.sqm == "3 sobe, prizemlje/1 sprat, Namešteno, TA peć, Useljivo"
+    assert first.price == 500
+    assert first.area == 56
+    assert first.details == "3 sobe, prizemlje/1 sprat, Namešteno, TA peć, Useljivo"
     assert last.id == "4zida:6b29a8d1bb0a8a3edb0ad9a9"
+
+
+@pytest.mark.parametrize(
+    "text, number",
+    [("500 €", 500), ("1.200 €", 1200), ("40,10 m2", Decimal("40.1")), ("Po dogovoru", None)],
+)
+def test_parse_number(text, number):
+    assert parse_number(text) == number
 
 
 @pytest.mark.parametrize(

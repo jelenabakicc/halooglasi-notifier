@@ -1,7 +1,10 @@
+from collections.abc import Iterable
 from typing import Protocol
 
+from ..models import Listing
 
-class SeenStore(Protocol):
-    def load(self) -> set[str]: ...
 
-    def save(self, seen: set[str]) -> None: ...
+class ListingStore(Protocol):
+    def known_ids(self) -> set[str]: ...
+
+    def save(self, listings: Iterable[Listing]) -> None: ...

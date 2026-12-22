@@ -1,4 +1,4 @@
-name: Check Halo Oglasi
+name: Check listings
 
 on:
   schedule:
@@ -6,31 +6,34 @@ on:
   workflow_dispatch: {}       # manual trigger
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: check-listings
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
 
       - name: Install dependencies
         run: pip install .
 
-      - name: Run checker
+      - name: Update database schema
+        run: alembic upgrade head
         env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Run checker
+        run: python main.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RUN_ONCE: "1"
-        run: python main.py
-
-      - name: Save seen IDs
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add seen_ids.json
-          git diff --cached --quiet || git commit -m "Update seen_ids.json" && git push

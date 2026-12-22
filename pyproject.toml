@@ -8,10 +8,13 @@ version = "0.1.0"
 description = "Telegram notifications for new apartment rentals on halooglasi.com and 4zida.rs"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic~=1.20",
     "beautifulsoup4~=4.14",
     "curl_cffi~=0.15.0",
+    "psycopg[binary]~=3.3",
     "pydantic~=2.14",
     "requests~=2.33",
+    "sqlalchemy~=2.1",
 ]
 
 [project.optional-dependencies]
@@ -39,3 +42,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 files = ["main.py", "halooglasi_notifier"]
 strict = true
 untyped_calls_exclude = ["curl_cffi"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]

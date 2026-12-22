@@ -3,7 +3,6 @@ import pytest
 from halooglasi_notifier.filters import LocationFilter
 from halooglasi_notifier.notifiers import NotificationError
 from halooglasi_notifier.service import ListingMonitor
-from halooglasi_notifier.storage import JsonSeenStore
 
 
 class FakeSource:
@@ -20,6 +19,17 @@ class BrokenSource:
 
     def fetch(self):
         raise ConnectionError("site is down")
+
+
+class FakeStore:
+    def __init__(self):
+        self.listings = {}
+
+    def known_ids(self):
+        return set(self.listings)
+
+    def save(self, listings):
+        self.listings.update({listing.id: listing for listing in listings})
 
 
 class FakeNotifier:
@@ -40,8 +50,8 @@ class FakeNotifier:
 
 
 @pytest.fixture
-def store(tmp_path):
-    return JsonSeenStore(tmp_path / "seen.json")
+def store():
+    return FakeStore()
 
 
 @pytest.fixture
@@ -60,7 +70,7 @@ def test_first_run_only_remembers_listings(store, notifier, make_listing):
 
     assert notifier.sent == []
     assert notifier.started == [(["fake"], 1, 1)]
-    assert store.load() == {"fake:1", "fake:2"}
+    assert store.known_ids() == {"fake:1", "fake:2"}
 
 
 def test_site_down_on_first_run_is_not_reported_as_new_later(store, notifier, make_listing):
@@ -72,11 +82,11 @@ def test_site_down_on_first_run_is_not_reported_as_new_later(store, notifier, ma
 
     assert notifier.sent == []
     assert notifier.started == [(["halo"], 1, 0), (["4zida"], 1, 0)]
-    assert store.load() == {"halo:1", "4zida:1"}
+    assert store.known_ids() == {"halo:1", "4zida:1"}
 
 
 def test_new_listing_is_sent_once(store, notifier, make_listing):
-    store.save({"fake:1"})
+    store.save([make_listing("fake:1")])
     # same ad twice, as when it moves to the next page while we're reading
     source = FakeSource(*(make_listing(id) for id in ("fake:1", "fake:2", "fake:2")))
 
@@ -84,16 +94,16 @@ def test_new_listing_is_sent_once(store, notifier, make_listing):
     check(store, notifier, source)
 
     assert notifier.sent == ["fake:2"]
-    assert store.load() == {"fake:1", "fake:2"}
+    assert store.known_ids() == {"fake:1", "fake:2"}
 
 
 def test_listing_is_sent_again_if_sending_failed(store, notifier, make_listing):
-    store.save({"fake:1"})
+    store.save([make_listing("fake:1")])
     source = FakeSource(make_listing("fake:2"))
 
     notifier.failing = True
     check(store, notifier, source)
-    assert store.load() == {"fake:1"}
+    assert store.known_ids() == {"fake:1"}
 
     notifier.failing = False
     check(store, notifier, source)
@@ -101,15 +111,25 @@ def test_listing_is_sent_again_if_sending_failed(store, notifier, make_listing):
 
 
 def test_excluded_location_is_not_sent(store, notifier, make_listing):
-    store.save({"fake:1"})
+    store.save([make_listing("fake:1")])
 
     check(store, notifier, FakeSource(make_listing("fake:2", location="Beograd, Ledine")))
 
     assert notifier.sent == []
+    assert "fake:2" in store.known_ids()
+
+
+def test_price_of_known_listing_is_updated(store, notifier, make_listing):
+    store.save([make_listing("fake:1", price=500)])
+
+    check(store, notifier, FakeSource(make_listing("fake:1", price=450)))
+
+    assert notifier.sent == []
+    assert store.listings["fake:1"].price == 450
 
 
 def test_other_sources_work_when_one_is_down(store, notifier, make_listing):
-    store.save({"fake:1", "broken:1"})
+    store.save([make_listing("fake:1"), make_listing("broken:1")])
 
     check(store, notifier, BrokenSource(), FakeSource(make_listing("fake:2")))
 
