@@ -1,0 +1,12 @@
+from collections.abc import Sequence
+from typing import Protocol
+
+from ..models import Listing
+
+
+class Notifier(Protocol):
+    def notify_listing(self, listing: Listing) -> None: ...
+
+    def notify_started(
+        self, sources: Sequence[str], tracked: int, excluded: int, locations: Sequence[str]
+    ) -> None: ...

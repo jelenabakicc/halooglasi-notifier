@@ -1,0 +1,66 @@
+import logging
+import time
+from collections.abc import Sequence
+
+import requests
+
+from ..models import Listing
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3
+
+
+class TelegramNotifier:
+    def __init__(self, bot_token: str, chat_id: str) -> None:
+        self._url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        self._chat_id = chat_id
+
+    def notify_listing(self, listing: Listing) -> None:
+        self._send(format_listing(listing))
+
+    def notify_started(
+        self, sources: Sequence[str], tracked: int, excluded: int, locations: Sequence[str]
+    ) -> None:
+        self._send(
+            f"✅ Monitor stanova pokrenut!\n"
+            f"Pratim {tracked} oglasa ({' + '.join(sources)}), "
+            f"isključeno {excluded} "
+            f"({', '.join(name.capitalize() for name in locations)}).\n"
+            f"Dobićeš obaveštenje čim se pojavi novi stan."
+        )
+
+    def _send(self, text: str) -> None:
+        payload = {
+            "chat_id": self._chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": False,
+        }
+        for _ in range(MAX_ATTEMPTS):
+            resp = requests.post(self._url, json=payload, timeout=15)
+            if resp.status_code == 429:
+                retry_after = resp.json().get("parameters", {}).get("retry_after", 5)
+                log.warning("Telegram rate limit hit, waiting %ss …", retry_after)
+                time.sleep(retry_after + 1)
+                continue
+            if not resp.ok:
+                log.error("Telegram error: %s", resp.text)
+            return
+        log.error("Telegram: giving up after repeated rate limiting")
+
+
+def format_listing(listing: Listing) -> str:
+    lines = [
+        f"🏠 <b>Novi stan na {listing.source}!</b>",
+        "",
+        f"<b>{listing.title}</b>",
+        f"📍 {listing.location}",
+        f"💰 {listing.price}",
+        f"📐 {listing.sqm}",
+    ]
+    if listing.date and listing.date != "—":
+        lines.append(f"📅 {listing.date}")
+    lines.append("")
+    lines.append(f'🔗 <a href="{listing.url}">Pogledaj oglas</a>')
+    return "\n".join(lines)

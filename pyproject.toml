@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "halooglasi-notifier"
+version = "0.1.0"
+description = "Telegram notifications for new apartment rentals on halooglasi.com and 4zida.rs"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4~=4.14",
+    "curl_cffi~=0.15.0",
+    "pydantic~=2.14",
+    "requests~=2.33",
+]
+
+[tool.setuptools.packages.find]
+include = ["halooglasi_notifier*"]
