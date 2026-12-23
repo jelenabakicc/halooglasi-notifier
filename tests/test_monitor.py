@@ -25,23 +25,39 @@ class FakeStore:
     def __init__(self):
         self.listings = {}
 
+        self.reported = {}
+
     def known_ids(self):
         return set(self.listings)
 
+    def reported_prices(self):
+        return dict(self.reported)
+
     def save(self, listings):
-        self.listings.update({listing.id: listing for listing in listings})
+        for listing in listings:
+            self.listings[listing.id] = listing
+            self.reported.setdefault(listing.id, listing.price)
+
+    def mark_reported(self, listing):
+        self.reported[listing.id] = listing.price
 
 
 class FakeNotifier:
     def __init__(self):
         self.sent = []
         self.started = []
+        self.drops = []
         self.failing = False
 
     def notify_listing(self, listing):
         if self.failing:
             raise NotificationError("telegram is down")
         self.sent.append(listing.id)
+
+    def notify_price_drop(self, listing, old_price):
+        if self.failing:
+            raise NotificationError("telegram is down")
+        self.drops.append((listing.id, old_price, listing.price))
 
     def notify_started(self, sources, tracked, excluded, locations):
         if self.failing:
@@ -132,6 +148,37 @@ def test_price_of_known_listing_is_updated(store, notifier, make_listing):
 
     assert notifier.sent == []
     assert store.listings["fake:1"].price == 450
+
+
+def test_price_drop_is_sent_once(store, notifier, make_listing):
+    store.save([make_listing("fake:1", price=500)])
+
+    # 490 is under 5%, but 475 is 5% below the price that was sent
+    for price in (490, 475, 475, 500):
+        check(store, notifier, FakeSource(make_listing("fake:1", price=price)))
+
+    assert notifier.drops == [("fake:1", 500, 475)]
+    assert notifier.sent == []
+
+
+def test_price_drop_is_sent_again_if_sending_failed(store, notifier, make_listing):
+    store.save([make_listing("fake:1", price=500)])
+    source = FakeSource(make_listing("fake:1", price=400))
+
+    notifier.failing = True
+    assert not check(store, notifier, source)
+    notifier.failing = False
+    assert check(store, notifier, source)
+
+    assert notifier.drops == [("fake:1", 500, 400)]
+
+
+def test_price_drop_in_excluded_location_is_not_sent(store, notifier, make_listing):
+    store.save([make_listing("fake:1", price=500)])
+
+    check(store, notifier, FakeSource(make_listing("fake:1", price=400, location="Ledine")))
+
+    assert notifier.drops == []
 
 
 def test_other_sources_work_when_one_is_down(store, notifier, make_listing):

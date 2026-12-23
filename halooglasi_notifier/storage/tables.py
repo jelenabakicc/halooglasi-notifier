@@ -19,6 +19,7 @@ class ListingRow(Base):
     location: Mapped[str]
     details: Mapped[str]
     price: Mapped[int | None]
+    reported_price: Mapped[int | None]  # last one the user was told about
     area: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

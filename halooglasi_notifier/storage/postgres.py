@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, create_engine, make_url, select
+from sqlalchemy import Engine, create_engine, make_url, select, update
 from sqlalchemy.orm import Session
 
 from ..models import Listing
@@ -22,9 +22,10 @@ class PostgresListingStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def known_ids(self) -> set[str]:
+    def reported_prices(self) -> dict[str, int | None]:
         with Session(self._engine) as session:
-            return set(session.scalars(select(ListingRow.id)))
+            rows = session.execute(select(ListingRow.id, ListingRow.reported_price))
+            return {id: price for id, price in rows}
 
     def save(self, listings: Iterable[Listing]) -> None:
         by_id = {listing.id: listing for listing in listings}
@@ -42,6 +43,8 @@ class PostgresListingStore:
                 if listing.price is not None and listing.price != row.price:
                     row.price = listing.price
                     row.prices.add(PriceRow(price=listing.price, seen_at=now))
+                if row.reported_price is None:
+                    row.reported_price = listing.price
                 row.source = listing.source
                 row.title = listing.title
                 row.url = listing.url
@@ -50,3 +53,11 @@ class PostgresListingStore:
                 if listing.area is not None:
                     row.area = listing.area
                 row.last_seen_at = now
+
+    def mark_reported(self, listing: Listing) -> None:
+        with Session(self._engine) as session, session.begin():
+            session.execute(
+                update(ListingRow)
+                .where(ListingRow.id == listing.id)
+                .values(reported_price=listing.price)
+            )

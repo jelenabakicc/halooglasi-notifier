@@ -13,13 +13,14 @@ cp .env.example .env   # fill in your values
 docker compose up -d --build
 ```
 
-The first run only saves the apartments that are already listed. After that, you get a message for each new one.
+The first run only saves the apartments that are already listed. After that, you get a message for each new one, and when the price of a saved one drops by 5% or more.
 
 To run it without Docker, install it with `pip install .`, set `DATABASE_URL` along with the Telegram variables, then run `alembic upgrade head` and `python main.py`.
 
 Optional settings:
 
 - `CHECK_INTERVAL` - seconds between checks, default 1800
+- `MIN_PRICE_DROP` - smallest price drop to report, in percent, default 5
 - `RUN_ONCE=1` - check once and exit, for cron without Docker
 
 ## Search criteria

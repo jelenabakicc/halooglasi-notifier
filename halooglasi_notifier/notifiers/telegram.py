@@ -20,7 +20,12 @@ class TelegramNotifier:
         self._chat_id = chat_id
 
     def notify_listing(self, listing: Listing) -> None:
-        self._send(format_listing(listing))
+        self._send(format_listing(listing, f"🏠 Novi stan na {listing.source}!"))
+
+    def notify_price_drop(self, listing: Listing, old_price: int) -> None:
+        self._send(
+            format_listing(listing, f"📉 Pala cena na {listing.source}!", old_price=old_price)
+        )
 
     def notify_started(
         self, sources: Sequence[str], tracked: int, excluded: int, locations: Sequence[str]
@@ -59,13 +64,16 @@ class TelegramNotifier:
             raise NotificationError(f"Telegram: {resp.text}")
 
 
-def format_listing(listing: Listing) -> str:
+def format_listing(listing: Listing, heading: str, old_price: int | None = None) -> str:
     price = f"{listing.price} €" if listing.price is not None else "N/A"
+    if old_price and listing.price is not None:
+        percent = round((old_price - listing.price) / old_price * 100)
+        price = f"<s>{old_price} €</s> → {price} (-{percent}%)"
     size = [f"{listing.area.normalize():f} m²"] if listing.area is not None else []
     if listing.details:
         size.append(listing.details)
     lines = [
-        f"🏠 <b>Novi stan na {listing.source}!</b>",
+        f"<b>{heading}</b>",
         "",
         f"<b>{escape(listing.title)}</b>",
         f"📍 {escape(listing.location)}",

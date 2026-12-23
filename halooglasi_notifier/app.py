@@ -18,6 +18,7 @@ def build_monitor(settings: Settings) -> ListingMonitor:
         store=PostgresListingStore(connect(settings.database_url)),
         notifier=TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id),
         location_filter=LocationFilter(settings.excluded_locations),
+        min_price_drop=settings.min_price_drop,
     )
 
 

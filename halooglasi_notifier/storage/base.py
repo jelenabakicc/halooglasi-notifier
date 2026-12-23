@@ -5,6 +5,9 @@ from ..models import Listing
 
 
 class ListingStore(Protocol):
-    def known_ids(self) -> set[str]: ...
+    def reported_prices(self) -> dict[str, int | None]:
+        """Known listing ids with the last price the user was told about."""
 
     def save(self, listings: Iterable[Listing]) -> None: ...
+
+    def mark_reported(self, listing: Listing) -> None: ...

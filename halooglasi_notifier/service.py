@@ -1,6 +1,7 @@
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 
 from .filters import LocationFilter
 from .models import Listing
@@ -20,17 +21,20 @@ class ListingMonitor:
         store: ListingStore,
         notifier: Notifier,
         location_filter: LocationFilter,
+        min_price_drop: int = 5,  # percent
     ) -> None:
         self._sources = sources
         self._store = store
         self._notifier = notifier
         self._filter = location_filter
+        self._min_price_drop = min_price_drop
 
     def check(self) -> bool:
         """Returns False if a site or a message failed."""
         ok = True
-        known = self._store.known_ids()
+        known = self._store.reported_prices()
         new: list[Listing] = []
+        cheaper: list[tuple[Listing, int]] = []
         started: dict[str, list[Listing]] = {}
 
         for source in self._sources:
@@ -40,8 +44,17 @@ class ListingMonitor:
                 continue
             if any(id.startswith(f"{source.prefix}:") for id in known):
                 new.extend(listing for listing in listings if listing.id not in known)
-                # keeps the prices up to date
-                self._store.save(listing for listing in listings if listing.id in known)
+                old = [listing for listing in listings if listing.id in known]
+                self._store.save(old)
+                for listing in old:
+                    old_price = known[listing.id]
+                    if (
+                        old_price is not None
+                        and listing.price is not None
+                        and self._is_big_drop(old_price, listing.price)
+                        and not self._filter.excludes(listing)
+                    ):
+                        cheaper.append((listing, old_price))
             elif listings:
                 # first time on this site, don't spam with everything already there
                 started[source.name] = listings
@@ -57,11 +70,21 @@ class ListingMonitor:
 
         for listing in to_send:
             # if sending fails it isn't saved, so the next check tries again
-            if self._send(listing):
+            if self._send(listing, self._notifier.notify_listing):
                 self._store.save([listing])
             else:
                 ok = False
+
+        log.info("Found %d price drop(s).", len(cheaper))
+        for listing, old_price in cheaper:
+            if self._send(listing, partial(self._notifier.notify_price_drop, old_price=old_price)):
+                self._store.mark_reported(listing)
+            else:
+                ok = False
         return ok
+
+    def _is_big_drop(self, old: int, new: int) -> bool:
+        return new < old and (old - new) * 100 >= old * self._min_price_drop
 
     def _report_start(self, started: dict[str, list[Listing]]) -> bool:
         listings = [listing for found in started.values() for listing in found]
@@ -80,9 +103,9 @@ class ListingMonitor:
             return False
         return True
 
-    def _send(self, listing: Listing) -> bool:
+    def _send(self, listing: Listing, notify: Callable[[Listing], None]) -> bool:
         try:
-            self._notifier.notify_listing(listing)
+            notify(listing)
         except NotificationError as error:
             log.error("Listing %s not sent: %s", listing.id, error)
             return False

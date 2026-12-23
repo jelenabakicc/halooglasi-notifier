@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from pydantic import BaseModel, ConfigDict
 
 DEFAULT_CHECK_INTERVAL = 1800  # seconds
+DEFAULT_MIN_PRICE_DROP = 5  # percent
 EXCLUDED_LOCATIONS = ("ledine", "obrenovac", "lazarevac", "mladenovac")
 
 
@@ -15,6 +16,7 @@ class Settings(BaseModel):
     database_url: str
     check_interval: int = DEFAULT_CHECK_INTERVAL
     run_once: bool = False
+    min_price_drop: int = DEFAULT_MIN_PRICE_DROP
     excluded_locations: tuple[str, ...] = EXCLUDED_LOCATIONS
 
     @classmethod
@@ -25,4 +27,5 @@ class Settings(BaseModel):
             database_url=env["DATABASE_URL"],
             check_interval=int(env.get("CHECK_INTERVAL", DEFAULT_CHECK_INTERVAL)),
             run_once=env.get("RUN_ONCE", "0") == "1",
+            min_price_drop=int(env.get("MIN_PRICE_DROP", DEFAULT_MIN_PRICE_DROP)),
         )

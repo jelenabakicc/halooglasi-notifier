@@ -47,6 +47,16 @@ def test_sends_listing_details(telegram, make_listing):
         assert detail in payload["text"]
 
 
+def test_price_drop_message(telegram, make_listing):
+    calls = telegram(200)
+
+    TelegramNotifier("token", "42").notify_price_drop(make_listing(price=500), old_price=550)
+
+    text = calls[0][1]["text"]
+    assert "Pala cena na Halo Oglasi" in text
+    assert "<s>550 €</s> → 500 € (-9%)" in text
+
+
 def test_missing_price_and_size(telegram, make_listing):
     calls = telegram(200)
 

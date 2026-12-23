@@ -43,10 +43,22 @@ def test_saves_listings(engine, make_listing):
 
     store.save([make_listing("halo:1", area=Decimal("40.1")), make_listing("halo:2", price=None)])
 
-    assert store.known_ids() == {"halo:1", "halo:2"}
+    assert store.reported_prices() == {"halo:1": 500, "halo:2": None}
     with Session(engine) as session:
         row = session.get(ListingRow, "halo:1")
         assert (row.title, row.price, row.area) == ("Dvosoban stan", 500, Decimal("40.1"))
+
+
+def test_reported_price_changes_only_when_marked(engine, make_listing):
+    store = PostgresListingStore(engine)
+    cheaper = make_listing("halo:1", price=450)
+
+    store.save([make_listing("halo:1", price=500), make_listing("halo:2", price=300)])
+    store.save([cheaper])
+    assert store.reported_prices()["halo:1"] == 500
+
+    store.mark_reported(cheaper)
+    assert store.reported_prices() == {"halo:1": 450, "halo:2": 300}
 
 
 def test_records_only_price_changes(engine, make_listing):
