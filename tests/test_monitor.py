@@ -60,7 +60,7 @@ def notifier():
 
 
 def check(store, notifier, *sources):
-    ListingMonitor(sources, store, notifier, LocationFilter(["ledine"])).check()
+    return ListingMonitor(sources, store, notifier, LocationFilter(["ledine"])).check()
 
 
 def test_first_run_only_remembers_listings(store, notifier, make_listing):
@@ -71,6 +71,12 @@ def test_first_run_only_remembers_listings(store, notifier, make_listing):
     assert notifier.sent == []
     assert notifier.started == [(["fake"], 1, 1)]
     assert store.known_ids() == {"fake:1", "fake:2"}
+
+
+def test_failed_start_message_is_reported(store, notifier, make_listing):
+    notifier.failing = True
+
+    assert not check(store, notifier, FakeSource(make_listing("fake:1")))
 
 
 def test_site_down_on_first_run_is_not_reported_as_new_later(store, notifier, make_listing):
@@ -90,8 +96,8 @@ def test_new_listing_is_sent_once(store, notifier, make_listing):
     # same ad twice, as when it moves to the next page while we're reading
     source = FakeSource(*(make_listing(id) for id in ("fake:1", "fake:2", "fake:2")))
 
-    check(store, notifier, source)
-    check(store, notifier, source)
+    assert check(store, notifier, source)
+    assert check(store, notifier, source)
 
     assert notifier.sent == ["fake:2"]
     assert store.known_ids() == {"fake:1", "fake:2"}
@@ -102,7 +108,7 @@ def test_listing_is_sent_again_if_sending_failed(store, notifier, make_listing):
     source = FakeSource(make_listing("fake:2"))
 
     notifier.failing = True
-    check(store, notifier, source)
+    assert not check(store, notifier, source)
     assert store.known_ids() == {"fake:1"}
 
     notifier.failing = False
@@ -131,6 +137,6 @@ def test_price_of_known_listing_is_updated(store, notifier, make_listing):
 def test_other_sources_work_when_one_is_down(store, notifier, make_listing):
     store.save([make_listing("fake:1"), make_listing("broken:1")])
 
-    check(store, notifier, BrokenSource(), FakeSource(make_listing("fake:2")))
+    assert not check(store, notifier, BrokenSource(), FakeSource(make_listing("fake:2")))
 
     assert notifier.sent == ["fake:2"]

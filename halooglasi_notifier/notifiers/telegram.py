@@ -11,6 +11,7 @@ from .base import NotificationError
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
+RETRY_DELAY = 5  # seconds
 
 
 class TelegramNotifier:
@@ -39,13 +40,17 @@ class TelegramNotifier:
             "parse_mode": "HTML",
             "disable_web_page_preview": False,
         }
-        for _ in range(MAX_ATTEMPTS):
+        for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 resp = requests.post(self._url, json=payload, timeout=15)
                 if resp.status_code != 429:
                     break
                 retry_after = resp.json().get("parameters", {}).get("retry_after", 5)
             except requests.RequestException as error:
+                if isinstance(error, requests.ConnectionError) and attempt < MAX_ATTEMPTS:
+                    log.warning("Can't reach Telegram, trying again …")
+                    time.sleep(RETRY_DELAY)
+                    continue
                 # the original message contains the URL with the bot token
                 raise NotificationError(f"Telegram: {type(error).__name__}") from None
             log.warning("Telegram rate limit hit, waiting %ss …", retry_after)

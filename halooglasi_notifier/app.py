@@ -1,4 +1,5 @@
 import logging
+import sys
 import time
 
 from .config import Settings
@@ -41,6 +42,7 @@ def main() -> None:
     monitor = build_monitor(settings)
     if settings.run_once:
         log.info("Running single check …")
-        monitor.check()
+        if not monitor.check():
+            sys.exit(1)  # so cron and GitHub Actions show the failure
     else:
         run_forever(monitor, settings.check_interval)

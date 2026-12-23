@@ -26,13 +26,18 @@ class ListingMonitor:
         self._notifier = notifier
         self._filter = location_filter
 
-    def check(self) -> None:
+    def check(self) -> bool:
+        """Returns False if a site or a message failed."""
+        ok = True
         known = self._store.known_ids()
         new: list[Listing] = []
         started: dict[str, list[Listing]] = {}
 
         for source in self._sources:
             listings = self._fetch(source)
+            if listings is None:
+                ok = False
+                continue
             if any(id.startswith(f"{source.prefix}:") for id in known):
                 new.extend(listing for listing in listings if listing.id not in known)
                 # keeps the prices up to date
@@ -43,7 +48,7 @@ class ListingMonitor:
 
         if started:
             self._store.save(listing for listings in started.values() for listing in listings)
-            self._report_start(started)
+            ok = self._report_start(started) and ok
 
         excluded = [listing for listing in new if self._filter.excludes(listing)]
         self._store.save(excluded)
@@ -54,8 +59,11 @@ class ListingMonitor:
             # if sending fails it isn't saved, so the next check tries again
             if self._send(listing):
                 self._store.save([listing])
+            else:
+                ok = False
+        return ok
 
-    def _report_start(self, started: dict[str, list[Listing]]) -> None:
+    def _report_start(self, started: dict[str, list[Listing]]) -> bool:
         listings = [listing for found in started.values() for listing in found]
         excluded = sum(self._filter.excludes(listing) for listing in listings)
         tracked = len(listings) - excluded
@@ -69,6 +77,8 @@ class ListingMonitor:
             )
         except NotificationError as error:
             log.error("Start message not sent: %s", error)
+            return False
+        return True
 
     def _send(self, listing: Listing) -> bool:
         try:
@@ -79,11 +89,11 @@ class ListingMonitor:
         time.sleep(NOTIFY_DELAY)
         return True
 
-    def _fetch(self, source: ListingSource) -> list[Listing]:
+    def _fetch(self, source: ListingSource) -> list[Listing] | None:
         try:
             listings = source.fetch()
         except Exception:
             log.exception("Error fetching from %s", source.name)
-            return []
+            return None
         # the same ad can show up on two pages
         return list({listing.id: listing for listing in listings}.values())

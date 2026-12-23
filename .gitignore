@@ -7,3 +7,9 @@ venv/
 *.log
 CLAUDE.md
 seen_ids.json
+.neon
+node_modules/
+.env.local
+neon.ts
+package.json
+package-lock.json

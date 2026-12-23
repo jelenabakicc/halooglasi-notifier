@@ -3,6 +3,8 @@ import requests
 
 from halooglasi_notifier.notifiers import NotificationError, TelegramNotifier
 
+OFFLINE = requests.ConnectionError("failed: /bottoken/sendMessage")
+
 
 class FakeResponse:
     def __init__(self, status_code):
@@ -55,8 +57,9 @@ def test_missing_price_and_size(telegram, make_listing):
     assert "📐 N/A" in text
 
 
-def test_resends_after_rate_limit(telegram, make_listing):
-    calls = telegram(429, 200)
+@pytest.mark.parametrize("failure", [429, OFFLINE], ids=["rate limited", "offline"])
+def test_resends_after_temporary_failure(telegram, make_listing, failure):
+    calls = telegram(failure, 200)
 
     TelegramNotifier("token", "42").notify_listing(make_listing())
 
@@ -78,7 +81,7 @@ def test_escapes_html_in_listing(telegram, make_listing):
 
 @pytest.mark.parametrize(
     "replies",
-    [(400,), (429, 429, 429), (requests.ConnectionError("failed: /bottoken/sendMessage"),)],
+    [(400,), (429, 429, 429), (OFFLINE, OFFLINE, OFFLINE)],
     ids=["rejected", "rate limited", "offline"],
 )
 def test_failed_sending_raises_without_leaking_token(telegram, make_listing, replies):
