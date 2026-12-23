@@ -1,6 +1,7 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 from .filters import LocationFilter
@@ -37,8 +38,7 @@ class ListingMonitor:
         cheaper: list[tuple[Listing, int]] = []
         started: dict[str, list[Listing]] = {}
 
-        for source in self._sources:
-            listings = self._fetch(source)
+        for source, listings in self._fetch_all():
             if listings is None:
                 ok = False
                 continue
@@ -111,6 +111,11 @@ class ListingMonitor:
             return False
         time.sleep(NOTIFY_DELAY)
         return True
+
+    def _fetch_all(self) -> list[tuple[ListingSource, list[Listing] | None]]:
+        # mostly waiting on the network, so one thread per site
+        with ThreadPoolExecutor(max_workers=len(self._sources)) as pool:
+            return list(zip(self._sources, pool.map(self._fetch, self._sources), strict=True))
 
     def _fetch(self, source: ListingSource) -> list[Listing] | None:
         try:

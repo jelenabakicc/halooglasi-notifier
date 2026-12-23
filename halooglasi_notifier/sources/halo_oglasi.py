@@ -32,11 +32,11 @@ class HaloOglasiSource(PagedSource):
     def open_session(self) -> Session:
         session = super().open_session()
         # homepage sets the cookies
-        log.info("Establishing session via homepage …")
+        log.info("%s: opening homepage …", self.name)
         try:
             session.get(f"{BASE_URL}/", timeout=REQUEST_TIMEOUT)
         except RequestException as error:
-            log.warning("Homepage failed, continuing without cookies: %s", error)
+            log.warning("%s: homepage failed, continuing without cookies: %s", self.name, error)
         time.sleep(random.uniform(2, 4))
         return session
 

@@ -1,3 +1,5 @@
+from threading import Barrier
+
 import pytest
 
 from halooglasi_notifier.filters import LocationFilter
@@ -187,3 +189,18 @@ def test_other_sources_work_when_one_is_down(store, notifier, make_listing):
     assert not check(store, notifier, BrokenSource(), FakeSource(make_listing("fake:2")))
 
     assert notifier.sent == ["fake:2"]
+
+
+def test_sites_are_read_at_the_same_time(store, notifier, make_listing):
+    both_started = Barrier(2, timeout=2)
+
+    class WaitingSource(FakeSource):
+        def fetch(self):
+            both_started.wait()  # fails if the other site isn't being read
+            return super().fetch()
+
+    halo = WaitingSource(make_listing("halo:1"), prefix="halo")
+    zida = WaitingSource(make_listing("4zida:1"), prefix="4zida")
+
+    assert check(store, notifier, halo, zida)
+    assert store.known_ids() == {"halo:1", "4zida:1"}
