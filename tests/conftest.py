@@ -19,6 +19,7 @@ def make_listing():
             "title": "Dvosoban stan",
             "url": "https://example.com/1",
             "location": "Beograd, Opština Vračar",
+            "municipality": "Vračar",
             "price": 500,
             "area": Decimal(45),
             "published": "22.12.2026.",

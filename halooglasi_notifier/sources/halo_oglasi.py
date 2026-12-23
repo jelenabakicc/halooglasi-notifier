@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup, Tag
 from curl_cffi.requests.exceptions import RequestException
 
 from ..models import Listing
-from .base import REQUEST_TIMEOUT, PagedSource, Session, parse_number
+from .base import REQUEST_TIMEOUT, PagedSource, Session, parse_number, place_names
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ class HaloOglasiSource(PagedSource):
             url = BASE_URL + url
 
         places = [li.get_text(strip=True) for li in card.select("ul.subtitle-places li")]
+        location = ", ".join(places)
         price_el = card.select_one("div.central-feature span[data-value]")
         price = parse_number(price_el.get_text()) if price_el else None
         # first feature is the size
@@ -66,7 +67,8 @@ class HaloOglasiSource(PagedSource):
             source=self.name,
             title=title_el.get_text(strip=True),
             url=url,
-            location=", ".join(places),
+            location=location,
+            municipality=next(iter(place_names(location)), ""),
             price=int(price) if price is not None else None,
             area=parse_number(area_el.get_text()) if area_el else None,
             published=date_el.get_text(strip=True) if date_el else "",

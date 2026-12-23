@@ -1,11 +1,14 @@
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import Engine, create_engine, make_url, select, update
 from sqlalchemy.orm import Session
 
 from ..models import Listing
 from .tables import ListingRow, PriceRow
+
+RECENT = timedelta(days=90)
 
 
 def connect(url: str) -> Engine:
@@ -49,10 +52,34 @@ class PostgresListingStore:
                 row.title = listing.title
                 row.url = listing.url
                 row.location = listing.location
+                row.municipality = listing.municipality
                 row.details = listing.details
                 if listing.area is not None:
                     row.area = listing.area
                 row.last_seen_at = now
+
+    def find_recent(self, municipality: str, min_area: Decimal, max_area: Decimal) -> list[Listing]:
+        query = select(ListingRow).where(
+            ListingRow.municipality == municipality,
+            ListingRow.area.between(min_area, max_area),
+            ListingRow.price.is_not(None),
+            ListingRow.last_seen_at >= datetime.now(UTC) - RECENT,
+        )
+        with Session(self._engine) as session:
+            return [
+                Listing(
+                    id=row.id,
+                    source=row.source,
+                    title=row.title,
+                    url=row.url,
+                    location=row.location,
+                    municipality=row.municipality,
+                    price=row.price,
+                    area=row.area,
+                    details=row.details,
+                )
+                for row in session.scalars(query)
+            ]
 
     def mark_reported(self, listing: Listing) -> None:
         with Session(self._engine) as session, session.begin():

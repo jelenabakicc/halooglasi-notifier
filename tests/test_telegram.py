@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+from halooglasi_notifier.deals import Deal
 from halooglasi_notifier.notifiers import NotificationError, TelegramNotifier
 
 OFFLINE = requests.ConnectionError("failed: /bottoken/sendMessage")
@@ -55,6 +56,23 @@ def test_price_drop_message(telegram, make_listing):
     text = calls[0][1]["text"]
     assert "Pala cena na Halo Oglasi" in text
     assert "<s>550 €</s> → 500 € (-9%)" in text
+
+
+@pytest.mark.parametrize(
+    "difference, line",
+    [
+        (-15, "👍 15% jeftinije od sličnih stanova (Vračar, oglasa: 12)"),
+        (3, "👌 Cena kao kod sličnih stanova (Vračar, oglasa: 12)"),
+        (20, "👎 20% skuplje od sličnih stanova (Vračar, oglasa: 12)"),
+    ],
+)
+def test_shows_how_good_the_price_is(telegram, make_listing, difference, line):
+    calls = telegram(200)
+    deal = Deal(difference=difference, municipality="Vračar", compared=12)
+
+    TelegramNotifier("token", "42").notify_listing(make_listing(), deal)
+
+    assert f"💰 500 € · 11,1 €/m²\n{line}\n" in calls[0][1]["text"]
 
 
 def test_missing_price_and_size(telegram, make_listing):

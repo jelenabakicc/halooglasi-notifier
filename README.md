@@ -15,6 +15,8 @@ docker compose up -d --build
 
 The first run only saves the apartments that are already listed. After that, you get a message for each new one, and when the price of a saved one drops by 5% or more.
 
+Messages also show how the price per m² compares with similar apartments: same municipality, size within 15%, seen in the last 90 days. If there are fewer than 8 of them, the comparison is left out.
+
 To run it without Docker, install it with `pip install .`, set `DATABASE_URL` along with the Telegram variables, then run `alembic upgrade head` and `python main.py`.
 
 Optional settings:
@@ -39,6 +41,7 @@ halooglasi_notifier/
   notifiers/         sends messages
   service.py         main flow: fetch, filter, notify
   filters.py         excluded locations
+  deals.py           compares prices with similar apartments
   models.py          the Listing model
   config.py          settings
   app.py             puts it all together

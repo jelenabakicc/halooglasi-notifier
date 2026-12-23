@@ -4,7 +4,7 @@ from decimal import Decimal
 from bs4 import BeautifulSoup, Tag
 
 from ..models import Listing
-from .base import PagedSource, parse_number
+from .base import PagedSource, parse_number, place_names
 
 BASE_URL = "https://www.4zida.rs"
 LISTING_PATH_RE = re.compile(r"/izdavanje-stanova/.*/([a-f0-9]{24})$")
@@ -39,6 +39,7 @@ class CetiriZidaSource(PagedSource):
 
         title_el = card.select_one("p.truncate.font-medium")
         location_el = card.select_one("p.line-clamp-2")
+        location = location_el.get_text(strip=True) if location_el else ""
         price_el = card.select_one("p.bg-spotlight.font-bold")
         price = parse_number(price_el.get_text()) if price_el else None
         # rooms, floor, heating...
@@ -51,7 +52,8 @@ class CetiriZidaSource(PagedSource):
             source=self.name,
             title=title_el.get_text(strip=True) if title_el else "—",
             url=BASE_URL + href,
-            location=location_el.get_text(strip=True) if location_el else "—",
+            location=location or "—",
+            municipality=next(reversed(place_names(location)), ""),
             price=int(price) if price is not None else None,
             area=areas.get(listing_id),
             details=", ".join(details),

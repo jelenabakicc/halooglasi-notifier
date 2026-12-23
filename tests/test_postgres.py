@@ -1,10 +1,11 @@
 import os
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from halooglasi_notifier.storage import PostgresListingStore, connect
@@ -73,3 +74,26 @@ def test_records_only_price_changes(engine, make_listing):
         assert history == [500, 450]
         assert row.price == 450
         assert row.first_seen_at < row.last_seen_at
+
+
+def test_finds_recent_listings_of_similar_size(engine, make_listing):
+    store = PostgresListingStore(engine)
+    match = make_listing("halo:match", area=Decimal("50.5"))
+    store.save(
+        [
+            match,
+            make_listing("halo:big", area=Decimal(80)),
+            make_listing("halo:elsewhere", municipality="Zemun"),
+            make_listing("halo:no-price", price=None),
+            make_listing("halo:old"),
+        ]
+    )
+    with Session(engine) as session, session.begin():
+        long_ago = datetime.now(UTC) - timedelta(days=100)
+        session.execute(
+            update(ListingRow).where(ListingRow.id == "halo:old").values(last_seen_at=long_ago)
+        )
+
+    [found] = store.find_recent("Vračar", Decimal(40), Decimal(60))
+
+    assert (found.id, found.price, found.area) == (match.id, match.price, match.area)

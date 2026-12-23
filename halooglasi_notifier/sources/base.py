@@ -29,6 +29,13 @@ def parse_number(text: str) -> Decimal | None:
     return Decimal(match.group().replace(".", "").replace(",", "."))
 
 
+def place_names(location: str) -> list[str]:
+    """Splits "Beograd, Opština Zemun, Altina" into ["Zemun", "Altina"]."""
+    parts = re.sub(r"\bopština\b", "", location, flags=re.IGNORECASE).split(",")
+    names = [part.strip().title() for part in parts]
+    return [name for name in names if name and name != "Beograd"]
+
+
 class ListingSource(Protocol):
     name: str
     prefix: str  # what its listing ids start with

@@ -17,6 +17,7 @@ class ListingRow(Base):
     title: Mapped[str]
     url: Mapped[str]
     location: Mapped[str]
+    municipality: Mapped[str] = mapped_column(server_default="")
     details: Mapped[str]
     price: Mapped[int | None]
     reported_price: Mapped[int | None]  # last one the user was told about

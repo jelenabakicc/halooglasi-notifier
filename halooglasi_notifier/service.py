@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
+from .deals import Deal, compare, size_range
 from .filters import LocationFilter
 from .models import Listing
 from .notifiers import NotificationError, Notifier
@@ -70,18 +71,28 @@ class ListingMonitor:
 
         for listing in to_send:
             # if sending fails it isn't saved, so the next check tries again
-            if self._send(listing, self._notifier.notify_listing):
+            notify = partial(self._notifier.notify_listing, deal=self._rate(listing))
+            if self._send(listing, notify):
                 self._store.save([listing])
             else:
                 ok = False
 
         log.info("Found %d price drop(s).", len(cheaper))
         for listing, old_price in cheaper:
-            if self._send(listing, partial(self._notifier.notify_price_drop, old_price=old_price)):
+            notify = partial(
+                self._notifier.notify_price_drop, old_price=old_price, deal=self._rate(listing)
+            )
+            if self._send(listing, notify):
                 self._store.mark_reported(listing)
             else:
                 ok = False
         return ok
+
+    def _rate(self, listing: Listing) -> Deal | None:
+        if not listing.municipality or not listing.area:
+            return None
+        found = self._store.find_recent(listing.municipality, *size_range(listing.area))
+        return compare(listing, [other for other in found if not self._filter.excludes(other)])
 
     def _is_big_drop(self, old: int, new: int) -> bool:
         return new < old and (old - new) * 100 >= old * self._min_price_drop

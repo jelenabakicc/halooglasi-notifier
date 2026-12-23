@@ -5,6 +5,7 @@ from html import escape
 
 import requests
 
+from ..deals import Deal
 from ..models import Listing
 from .base import NotificationError
 
@@ -12,6 +13,7 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 RETRY_DELAY = 5  # seconds
+SAME_PRICE = 5  # percent, smaller differences don't matter
 
 
 class TelegramNotifier:
@@ -19,13 +21,12 @@ class TelegramNotifier:
         self._url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
         self._chat_id = chat_id
 
-    def notify_listing(self, listing: Listing) -> None:
-        self._send(format_listing(listing, f"🏠 Novi stan na {listing.source}!"))
+    def notify_listing(self, listing: Listing, deal: Deal | None = None) -> None:
+        self._send(format_listing(listing, f"🏠 Novi stan na {listing.source}!", deal))
 
-    def notify_price_drop(self, listing: Listing, old_price: int) -> None:
-        self._send(
-            format_listing(listing, f"📉 Pala cena na {listing.source}!", old_price=old_price)
-        )
+    def notify_price_drop(self, listing: Listing, old_price: int, deal: Deal | None = None) -> None:
+        heading = f"📉 Pala cena na {listing.source}!"
+        self._send(format_listing(listing, heading, deal, old_price))
 
     def notify_started(
         self, sources: Sequence[str], tracked: int, excluded: int, locations: Sequence[str]
@@ -64,11 +65,25 @@ class TelegramNotifier:
             raise NotificationError(f"Telegram: {resp.text}")
 
 
-def format_listing(listing: Listing, heading: str, old_price: int | None = None) -> str:
+def format_deal(deal: Deal) -> str:
+    if deal.difference <= -SAME_PRICE:
+        text = f"👍 {-deal.difference}% jeftinije od sličnih stanova"
+    elif deal.difference >= SAME_PRICE:
+        text = f"👎 {deal.difference}% skuplje od sličnih stanova"
+    else:
+        text = "👌 Cena kao kod sličnih stanova"
+    return f"{text} ({escape(deal.municipality)}, oglasa: {deal.compared})"
+
+
+def format_listing(
+    listing: Listing, heading: str, deal: Deal | None = None, old_price: int | None = None
+) -> str:
     price = f"{listing.price} €" if listing.price is not None else "N/A"
     if old_price and listing.price is not None:
         percent = round((old_price - listing.price) / old_price * 100)
         price = f"<s>{old_price} €</s> → {price} (-{percent}%)"
+    if listing.price_per_m2 is not None:
+        price += f" · {listing.price_per_m2:.1f} €/m²".replace(".", ",")
     size = [f"{listing.area.normalize():f} m²"] if listing.area is not None else []
     if listing.details:
         size.append(listing.details)
@@ -78,6 +93,7 @@ def format_listing(listing: Listing, heading: str, old_price: int | None = None)
         f"<b>{escape(listing.title)}</b>",
         f"📍 {escape(listing.location)}",
         f"💰 {price}",
+        *([format_deal(deal)] if deal else []),
         f"📐 {escape(', '.join(size) or 'N/A')}",
     ]
     if listing.published:

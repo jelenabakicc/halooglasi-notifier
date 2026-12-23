@@ -5,7 +5,7 @@ import pytest
 from curl_cffi.requests.exceptions import HTTPError, Timeout
 
 from halooglasi_notifier.sources import CetiriZidaSource, HaloOglasiSource
-from halooglasi_notifier.sources.base import MAX_PAGES, parse_number
+from halooglasi_notifier.sources.base import MAX_PAGES, parse_number, place_names
 
 FIXTURES = Path(__file__).parent / "fixtures"
 HALO_PAGE = (FIXTURES / "halo_oglasi.html").read_text(encoding="utf-8")
@@ -43,6 +43,7 @@ def test_halo_oglasi_parsing():
     assert first.title == "KOMPLETNO nov, LUX stan,dvosoban,45m2-Nova Altina"
     assert first.url.startswith("https://www.halooglasi.com/nekretnine/")
     assert first.location == "Beograd, Opština Zemun, Altina, Ugrinovački put"
+    assert first.municipality == "Zemun"
     assert first.price == 500
     assert first.area == 45
     assert first.published == "22.12.2026."
@@ -56,6 +57,7 @@ def test_4zida_parsing():
     assert first.title == "Ivankovačka"
     assert first.url.startswith("https://www.4zida.rs/izdavanje-stanova/")
     assert first.location == "Poštanska Štedionica, Palilula opština, Beograd"
+    assert first.municipality == "Palilula"
     assert first.price == 500
     assert first.area == 56
     assert first.details == "3 sobe, prizemlje/1 sprat, Namešteno, TA peć, Useljivo"
@@ -68,6 +70,18 @@ def test_4zida_parsing():
 )
 def test_parse_number(text, number):
     assert parse_number(text) == number
+
+
+@pytest.mark.parametrize(
+    "location, names",
+    [
+        ("Beograd, Opština Savski venac, Senjak", ["Savski Venac", "Senjak"]),
+        ("Blok 22, Novi Beograd, Beograd", ["Blok 22", "Novi Beograd"]),
+        ("", []),
+    ],
+)
+def test_place_names(location, names):
+    assert place_names(location) == names
 
 
 @pytest.mark.parametrize(

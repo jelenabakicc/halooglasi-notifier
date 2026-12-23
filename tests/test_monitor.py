@@ -40,6 +40,13 @@ class FakeStore:
             self.listings[listing.id] = listing
             self.reported.setdefault(listing.id, listing.price)
 
+    def find_recent(self, municipality, min_area, max_area):
+        return [
+            listing
+            for listing in self.listings.values()
+            if listing.municipality == municipality and min_area <= listing.area <= max_area
+        ]
+
     def mark_reported(self, listing):
         self.reported[listing.id] = listing.price
 
@@ -49,17 +56,20 @@ class FakeNotifier:
         self.sent = []
         self.started = []
         self.drops = []
+        self.deals = {}
         self.failing = False
 
-    def notify_listing(self, listing):
+    def notify_listing(self, listing, deal):
         if self.failing:
             raise NotificationError("telegram is down")
         self.sent.append(listing.id)
+        self.deals[listing.id] = deal
 
-    def notify_price_drop(self, listing, old_price):
+    def notify_price_drop(self, listing, old_price, deal):
         if self.failing:
             raise NotificationError("telegram is down")
         self.drops.append((listing.id, old_price, listing.price))
+        self.deals[listing.id] = deal
 
     def notify_started(self, sources, tracked, excluded, locations):
         if self.failing:
@@ -204,3 +214,20 @@ def test_sites_are_read_at_the_same_time(store, notifier, make_listing):
 
     assert check(store, notifier, halo, zida)
     assert store.known_ids() == {"halo:1", "4zida:1"}
+
+
+def test_messages_include_comparison_with_similar_listings(store, notifier, make_listing):
+    usual = [make_listing(f"fake:{n}", price=500) for n in range(8)]
+    # cheap, but in an excluded location
+    ledine = [make_listing(f"fake:l{n}", price=200, location="Ledine") for n in range(20)]
+    store.save([*usual, *ledine])
+
+    new = make_listing("fake:new", price=400)
+    elsewhere = make_listing("fake:elsewhere", municipality="Grocka")
+    cheaper = make_listing("fake:0", price=450)
+    check(store, notifier, FakeSource(new, elsewhere, cheaper))
+
+    assert notifier.deals["fake:new"].difference == -20
+    assert notifier.deals["fake:new"].compared == 8
+    assert notifier.deals["fake:elsewhere"] is None
+    assert notifier.deals["fake:0"].difference == -10
