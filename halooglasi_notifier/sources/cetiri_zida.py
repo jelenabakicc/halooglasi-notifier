@@ -56,5 +56,5 @@ class CetiriZidaSource(PagedSource):
             municipality=next(reversed(place_names(location)), ""),
             price=int(price) if price is not None else None,
             area=areas.get(listing_id),
-            details=", ".join(details),
+            details=", ".join(filter(None, details)),
         )

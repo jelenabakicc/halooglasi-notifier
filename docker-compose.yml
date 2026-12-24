@@ -1,14 +1,36 @@
 services:
-  app:
+  migrate:
     build: .
-    restart: unless-stopped
-    env_file: .env
+    image: halooglasi-notifier
+    command: alembic upgrade head
     environment:
-      DATABASE_URL: postgresql://notifier:${POSTGRES_PASSWORD:-}@db:5432/notifier
-      RUN_ONCE: "0"  # otherwise it would restart in a loop
+      DATABASE_URL: &database-url postgresql://notifier:${POSTGRES_PASSWORD:-}@db:5432/notifier
     depends_on:
       db:
         condition: service_healthy
+
+  app:
+    image: halooglasi-notifier
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: *database-url
+      RUN_ONCE: "0"  # otherwise it would restart in a loop
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    image: halooglasi-notifier
+    command: uvicorn --factory halooglasi_notifier.api:create_app --host 0.0.0.0
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *database-url
+    ports:
+      - "127.0.0.1:8000:8000"  # there is no login, so keep it local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   db:
     image: postgres:17

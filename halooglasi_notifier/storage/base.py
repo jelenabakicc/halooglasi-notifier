@@ -1,8 +1,7 @@
 from collections.abc import Iterable
-from decimal import Decimal
 from typing import Protocol
 
-from ..models import Listing
+from ..models import Listing, ListingSearch, PricePoint, StoredListing
 
 
 class ListingStore(Protocol):
@@ -11,8 +10,19 @@ class ListingStore(Protocol):
 
     def save(self, listings: Iterable[Listing]) -> None: ...
 
-    def find_recent(
-        self, municipality: str, min_area: Decimal, max_area: Decimal
-    ) -> list[Listing]: ...
+    def find_recent(self) -> list[StoredListing]: ...
 
     def mark_reported(self, listing: Listing) -> None: ...
+
+
+class ListingCatalog(Protocol):
+    """What the API needs, read only."""
+
+    def search(self, search: ListingSearch) -> list[StoredListing]:
+        """Listings that are still on the site."""
+
+    def find_recent(self) -> list[StoredListing]: ...
+
+    def get(self, listing_id: str) -> StoredListing | None: ...
+
+    def price_history(self, listing_id: str) -> list[PricePoint]: ...

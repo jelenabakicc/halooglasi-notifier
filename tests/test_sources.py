@@ -50,6 +50,12 @@ def test_halo_oglasi_parsing():
     assert last.id == "halo:5425646101740"
 
 
+def test_4zida_skips_empty_details():
+    page = ZIDA_PAGE.replace("TA peć", "")
+
+    assert "Namešteno, Useljivo" in CetiriZidaSource().parse_page(page)[0].details
+
+
 def test_4zida_parsing():
     first, last = CetiriZidaSource().parse_page(ZIDA_PAGE)
 

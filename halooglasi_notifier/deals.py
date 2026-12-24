@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
 from statistics import median
@@ -20,8 +21,23 @@ class Deal(BaseModel):
     compared: int
 
 
-def size_range(area: Decimal) -> tuple[Decimal, Decimal]:
-    return area * (1 - SIZE_TOLERANCE), area * (1 + SIZE_TOLERANCE)
+class Market:
+    """Listings that new ones are compared with."""
+
+    def __init__(self, listings: Iterable[Listing]) -> None:
+        self._by_municipality: dict[str, list[Listing]] = defaultdict(list)
+        for listing in listings:
+            self._by_municipality[listing.municipality].append(listing)
+
+    def rate(self, listing: Listing) -> Deal | None:
+        if not listing.municipality or not listing.area:
+            return None
+        smallest = listing.area * (1 - SIZE_TOLERANCE)
+        largest = listing.area * (1 + SIZE_TOLERANCE)
+        nearby = self._by_municipality.get(listing.municipality, [])
+        return compare(
+            listing, [other for other in nearby if other.area and smallest <= other.area <= largest]
+        )
 
 
 def compare(listing: Listing, similar: Iterable[Listing]) -> Deal | None:

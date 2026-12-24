@@ -40,12 +40,8 @@ class FakeStore:
             self.listings[listing.id] = listing
             self.reported.setdefault(listing.id, listing.price)
 
-    def find_recent(self, municipality, min_area, max_area):
-        return [
-            listing
-            for listing in self.listings.values()
-            if listing.municipality == municipality and min_area <= listing.area <= max_area
-        ]
+    def find_recent(self):
+        return list(self.listings.values())
 
     def mark_reported(self, listing):
         self.reported[listing.id] = listing.price
@@ -217,7 +213,7 @@ def test_sites_are_read_at_the_same_time(store, notifier, make_listing):
 
 
 def test_messages_include_comparison_with_similar_listings(store, notifier, make_listing):
-    usual = [make_listing(f"fake:{n}", price=500) for n in range(8)]
+    usual = [make_listing(f"fake:{n}", price=500) for n in range(9)]
     # cheap, but in an excluded location
     ledine = [make_listing(f"fake:l{n}", price=200, location="Ledine") for n in range(20)]
     store.save([*usual, *ledine])
@@ -228,6 +224,6 @@ def test_messages_include_comparison_with_similar_listings(store, notifier, make
     check(store, notifier, FakeSource(new, elsewhere, cheaper))
 
     assert notifier.deals["fake:new"].difference == -20
-    assert notifier.deals["fake:new"].compared == 8
+    assert notifier.deals["fake:new"].compared == 9
     assert notifier.deals["fake:elsewhere"] is None
     assert notifier.deals["fake:0"].difference == -10

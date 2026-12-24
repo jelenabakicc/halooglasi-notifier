@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from halooglasi_notifier.deals import compare
+from halooglasi_notifier.deals import Market, compare
 
 
 @pytest.mark.parametrize("price, difference", [(400, -20), (500, 0), (600, 20)])
@@ -30,3 +30,13 @@ def test_no_rating_for_unusable_price(make_listing, price):
     similar = [make_listing(f"halo:{n}") for n in range(2, 12)]
 
     assert compare(make_listing(price=price), similar) is None
+
+
+def test_compares_only_with_similar_size_in_same_municipality(make_listing):
+    similar = [make_listing(f"halo:{n}") for n in range(2, 12)]
+    big = [make_listing(f"halo:b{n}", area=Decimal(90)) for n in range(20)]
+    elsewhere = [make_listing(f"halo:e{n}", municipality="Zemun", price=300) for n in range(20)]
+
+    deal = Market([*similar, *big, *elsewhere]).rate(make_listing())
+
+    assert (deal.difference, deal.compared) == (0, 10)

@@ -5,9 +5,12 @@ from decimal import Decimal
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
+from halooglasi_notifier.api import create_app
+from halooglasi_notifier.models import ListingSearch
 from halooglasi_notifier.storage import PostgresListingStore, connect
 from halooglasi_notifier.storage.tables import ListingRow, PriceRow
 
@@ -76,24 +79,87 @@ def test_records_only_price_changes(engine, make_listing):
         assert row.first_seen_at < row.last_seen_at
 
 
-def test_finds_recent_listings_of_similar_size(engine, make_listing):
+@pytest.fixture
+def seen(engine):
+    def set_last_seen(listing_id, ago):
+        with Session(engine) as session, session.begin():
+            session.execute(
+                update(ListingRow)
+                .where(ListingRow.id == listing_id)
+                .values(last_seen_at=datetime.now(UTC) - ago)
+            )
+
+    return set_last_seen
+
+
+def test_recent_listings_have_a_price_and_are_not_old(engine, make_listing, seen):
     store = PostgresListingStore(engine)
-    match = make_listing("halo:match", area=Decimal("50.5"))
+    store.save(
+        [make_listing("halo:1"), make_listing("halo:2", price=None), make_listing("halo:old")]
+    )
+    seen("halo:old", timedelta(days=100))
+
+    assert [listing.id for listing in store.find_recent()] == ["halo:1"]
+
+
+def test_search_returns_only_listings_still_on_the_site(engine, make_listing, seen):
+    store = PostgresListingStore(engine)
     store.save(
         [
-            match,
-            make_listing("halo:big", area=Decimal(80)),
-            make_listing("halo:elsewhere", municipality="Zemun"),
-            make_listing("halo:no-price", price=None),
-            make_listing("halo:old"),
+            make_listing("halo:1"),
+            make_listing("halo:gone"),
+            make_listing("4zida:1", source="4zida"),
         ]
     )
-    with Session(engine) as session, session.begin():
-        long_ago = datetime.now(UTC) - timedelta(days=100)
-        session.execute(
-            update(ListingRow).where(ListingRow.id == "halo:old").values(last_seen_at=long_ago)
-        )
+    seen("halo:gone", timedelta(hours=3))
+    # this site has been down for days, so its last known ads still count
+    seen("4zida:1", timedelta(days=3))
 
-    [found] = store.find_recent("Vračar", Decimal(40), Decimal(60))
+    assert {listing.id for listing in store.search(ListingSearch())} == {"halo:1", "4zida:1"}
 
-    assert (found.id, found.price, found.area) == (match.id, match.price, match.area)
+
+@pytest.mark.parametrize(
+    "search",
+    [
+        {"municipality": "Zemun"},
+        {"source": "4zida"},
+        {"max_price": 400},
+        {"min_price": 600},
+        {"max_area": 40},
+        {"min_area": 60},
+    ],
+)
+def test_search_filters(engine, make_listing, search):
+    store = PostgresListingStore(engine)
+    store.save(
+        [
+            make_listing("halo:1"),
+            make_listing("halo:municipality", municipality="Zemun"),
+            make_listing("halo:source", source="4zida"),
+            make_listing("halo:max_price", price=400),
+            make_listing("halo:min_price", price=600),
+            make_listing("halo:max_area", area=Decimal(40)),
+            make_listing("halo:min_area", area=Decimal(60)),
+        ]
+    )
+
+    [found] = store.search(ListingSearch(**search))
+
+    assert found.id == f"halo:{next(iter(search))}"
+
+
+def test_get_and_price_history(engine, make_listing):
+    store = PostgresListingStore(engine)
+    for price in (500, 450):
+        store.save([make_listing("halo:1", price=price)])
+
+    assert store.get("halo:1").price == 450
+    assert [point.price for point in store.price_history("halo:1")] == [500, 450]
+    assert store.get("halo:missing") is None
+
+
+@pytest.mark.parametrize("params", [{"municipality": "\0"}, {"max_price": 10**20}])
+def test_api_rejects_values_the_database_cannot_take(engine, params):
+    client = TestClient(create_app(PostgresListingStore(engine)))
+
+    assert client.get("/api/listings", params=params).status_code == 422

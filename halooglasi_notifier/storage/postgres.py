@@ -1,14 +1,15 @@
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
-from sqlalchemy import Engine, create_engine, make_url, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, create_engine, func, make_url, select, update
+from sqlalchemy.orm import Session, aliased
 
-from ..models import Listing
+from ..models import Listing, ListingSearch, PricePoint, StoredListing
 from .tables import ListingRow, PriceRow
 
 RECENT = timedelta(days=90)
+# long enough to survive one check that missed the ad
+STILL_LISTED = timedelta(hours=1)
 
 
 def connect(url: str) -> Engine:
@@ -58,27 +59,48 @@ class PostgresListingStore:
                     row.area = listing.area
                 row.last_seen_at = now
 
-    def find_recent(self, municipality: str, min_area: Decimal, max_area: Decimal) -> list[Listing]:
+    def find_recent(self) -> list[StoredListing]:
         query = select(ListingRow).where(
-            ListingRow.municipality == municipality,
-            ListingRow.area.between(min_area, max_area),
             ListingRow.price.is_not(None),
             ListingRow.last_seen_at >= datetime.now(UTC) - RECENT,
         )
         with Session(self._engine) as session:
+            return [to_listing(row) for row in session.scalars(query)]
+
+    def search(self, search: ListingSearch) -> list[StoredListing]:
+        # compared with the last check of the same site, in case one of them is down
+        other = aliased(ListingRow)
+        last_check = (
+            select(func.max(other.last_seen_at))
+            .where(other.source == ListingRow.source)
+            .scalar_subquery()
+        )
+        query = select(ListingRow).where(ListingRow.last_seen_at >= last_check - STILL_LISTED)
+        if search.municipality is not None:
+            query = query.where(ListingRow.municipality == search.municipality)
+        if search.source is not None:
+            query = query.where(ListingRow.source == search.source)
+        if search.min_price is not None:
+            query = query.where(ListingRow.price >= search.min_price)
+        if search.max_price is not None:
+            query = query.where(ListingRow.price <= search.max_price)
+        if search.min_area is not None:
+            query = query.where(ListingRow.area >= search.min_area)
+        if search.max_area is not None:
+            query = query.where(ListingRow.area <= search.max_area)
+        with Session(self._engine) as session:
+            return [to_listing(row) for row in session.scalars(query)]
+
+    def get(self, listing_id: str) -> StoredListing | None:
+        with Session(self._engine) as session:
+            row = session.get(ListingRow, listing_id)
+            return to_listing(row) if row else None
+
+    def price_history(self, listing_id: str) -> list[PricePoint]:
+        query = select(PriceRow).where(PriceRow.listing_id == listing_id).order_by(PriceRow.id)
+        with Session(self._engine) as session:
             return [
-                Listing(
-                    id=row.id,
-                    source=row.source,
-                    title=row.title,
-                    url=row.url,
-                    location=row.location,
-                    municipality=row.municipality,
-                    price=row.price,
-                    area=row.area,
-                    details=row.details,
-                )
-                for row in session.scalars(query)
+                PricePoint(price=row.price, seen_at=row.seen_at) for row in session.scalars(query)
             ]
 
     def mark_reported(self, listing: Listing) -> None:
@@ -88,3 +110,19 @@ class PostgresListingStore:
                 .where(ListingRow.id == listing.id)
                 .values(reported_price=listing.price)
             )
+
+
+def to_listing(row: ListingRow) -> StoredListing:
+    return StoredListing(
+        id=row.id,
+        source=row.source,
+        title=row.title,
+        url=row.url,
+        location=row.location,
+        municipality=row.municipality,
+        price=row.price,
+        area=row.area,
+        details=row.details,
+        first_seen_at=row.first_seen_at,
+        last_seen_at=row.last_seen_at,
+    )

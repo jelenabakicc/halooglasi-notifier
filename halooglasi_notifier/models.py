@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
@@ -22,3 +23,22 @@ class Listing(BaseModel):
         if not self.price or not self.area:
             return None
         return self.price / self.area
+
+
+class StoredListing(Listing):
+    first_seen_at: datetime
+    last_seen_at: datetime
+
+
+class PricePoint(BaseModel):
+    price: int
+    seen_at: datetime
+
+
+class ListingSearch(BaseModel):
+    municipality: str | None = None
+    source: str | None = None
+    min_price: int | None = None
+    max_price: int | None = None
+    min_area: int | None = None
+    max_area: int | None = None

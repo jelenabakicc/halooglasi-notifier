@@ -11,14 +11,17 @@ dependencies = [
     "alembic~=1.20",
     "beautifulsoup4~=4.14",
     "curl_cffi~=0.15.0",
+    "fastapi~=0.168.4",
     "psycopg[binary]~=3.3",
     "pydantic~=2.14",
     "requests~=2.33",
     "sqlalchemy~=2.1",
+    "uvicorn~=0.58.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "httpx2~=2.18",
     "mypy~=2.5",
     "pytest~=9.0",
     "ruff~=0.17.8",

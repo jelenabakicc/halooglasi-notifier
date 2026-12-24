@@ -10,4 +10,4 @@ RUN pip install --no-cache-dir .
 RUN useradd --no-create-home notifier
 USER notifier
 
-CMD ["sh", "-c", "alembic upgrade head && exec python -u main.py"]
+CMD ["python", "-u", "main.py"]

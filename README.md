@@ -25,6 +25,14 @@ Optional settings:
 - `MIN_PRICE_DROP` - smallest price drop to report, in percent, default 5
 - `RUN_ONCE=1` - check once and exit, for cron without Docker
 
+## API
+
+`docker compose up` also starts a read-only API at http://localhost:8000, with interactive docs at `/docs`. Without Docker, run `uvicorn --factory halooglasi_notifier.api:create_app`.
+
+- `GET /api/listings` - apartments still on the sites, for example `?municipality=Zvezdara&min_area=50&sort=deal`
+- `GET /api/listings/{id}` - one apartment with its price history
+- `GET /api/municipalities` - municipalities with the number of listings
+
 ## Search criteria
 
 Belgrade, up to 550 €, at least 40 m², with a terrace. Halo Oglasi results are also limited to furnished apartments with AC that are ready to move into.
@@ -45,6 +53,7 @@ halooglasi_notifier/
   models.py          the Listing model
   config.py          settings
   app.py             puts it all together
+  api.py             REST API (FastAPI)
 migrations/          database schema changes (Alembic)
 tests/               pytest tests and HTML samples
 ```
