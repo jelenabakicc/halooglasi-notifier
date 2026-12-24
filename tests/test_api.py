@@ -100,3 +100,13 @@ def test_municipalities(client):
         {"name": "Vračar", "listings": 10},
         {"name": "Zemun", "listings": 1},
     ]
+
+
+def test_serves_the_web_page_next_to_the_api(client):
+    page = client.get("/")
+
+    assert page.status_code == 200
+    for file in ("style.css", "app.js"):
+        assert f'"{file}"' in page.text
+        assert client.get(f"/{file}").status_code == 200
+    assert client.get("/docs").status_code == 200

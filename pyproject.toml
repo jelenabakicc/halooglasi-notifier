@@ -31,6 +31,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["halooglasi_notifier*"]
 
+[tool.setuptools.package-data]
+halooglasi_notifier = ["web/*"]
+
 [tool.pytest]
 testpaths = ["tests"]
 pythonpath = ["."]

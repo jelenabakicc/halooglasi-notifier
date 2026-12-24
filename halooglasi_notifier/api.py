@@ -1,6 +1,7 @@
 import os
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -13,6 +14,8 @@ from .deals import Deal, Market
 from .filters import LocationFilter
 from .models import ListingSearch, PricePoint, StoredListing
 from .storage import ListingCatalog, PostgresListingStore, connect
+
+WEB_PAGE = Path(__file__).parent / "web"
 
 
 class ListingQuery(ListingSearch):
@@ -94,6 +97,7 @@ def create_app(catalog: ListingCatalog | None = None) -> FastAPI:
             Municipality(name=name, listings=count) for name, count in counts.most_common() if name
         ]
 
+    app.frontend("/", directory=WEB_PAGE, fallback=None)
     return app
 
 

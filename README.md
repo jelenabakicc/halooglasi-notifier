@@ -25,9 +25,13 @@ Optional settings:
 - `MIN_PRICE_DROP` - smallest price drop to report, in percent, default 5
 - `RUN_ONCE=1` - check once and exit, for cron without Docker
 
-## API
+## Web page
 
-`docker compose up` also starts a read-only API at http://localhost:8000, with interactive docs at `/docs`. Without Docker, run `uvicorn --factory halooglasi_notifier.api:create_app`.
+![List of apartments with filters and a price comparison](docs/web-page.png)
+
+`docker compose up` also starts a page at http://localhost:8000, where you can filter saved apartments, sort them by how good the price is and see how it changed. Without Docker, run `uvicorn --factory halooglasi_notifier.api:create_app`.
+
+The page is plain HTML, CSS and JavaScript on top of a read-only API, with interactive docs at `/docs`:
 
 - `GET /api/listings` - apartments still on the sites, for example `?municipality=Zvezdara&min_area=50&sort=deal`
 - `GET /api/listings/{id}` - one apartment with its price history
@@ -54,6 +58,7 @@ halooglasi_notifier/
   config.py          settings
   app.py             puts it all together
   api.py             REST API (FastAPI)
+  web/               the web page
 migrations/          database schema changes (Alembic)
 tests/               pytest tests and HTML samples
 ```

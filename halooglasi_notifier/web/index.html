@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+  <meta name="referrer" content="no-referrer">
+  <title>Stanovi u Beogradu</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1>Stanovi u Beogradu</h1>
+    <p id="status" role="status">Učitavam oglase…</p>
+  </header>
+
+  <form id="filters">
+    <label>Opština
+      <select name="municipality"><option value="">Sve opštine</option></select>
+    </label>
+    <label>Cena do (€)
+      <input name="max_price" type="number" min="0" max="100000" step="1" inputmode="numeric">
+    </label>
+    <label>Površina od (m²)
+      <input name="min_area" type="number" min="0" max="10000" step="1" inputmode="numeric">
+    </label>
+    <label>Sajt
+      <select name="source">
+        <option value="">Oba sajta</option>
+        <option>Halo Oglasi</option>
+        <option>4zida</option>
+      </select>
+    </label>
+    <label>Prvo prikaži
+      <select name="sort">
+        <option value="newest">najnovije</option>
+        <option value="deal">najpovoljnije</option>
+        <option value="price">najnižu cenu</option>
+        <option value="price_per_m2">najnižu cenu po m²</option>
+      </select>
+    </label>
+  </form>
+
+  <main>
+    <div class="scale" aria-hidden="true">
+      <span>jeftinije</span><span>slični stanovi</span><span>skuplje</span>
+    </div>
+    <div id="listings"></div>
+    <button id="more" type="button" hidden>Prikaži još</button>
+  </main>
+
+  <template id="listing">
+    <details class="listing">
+      <summary>
+        <span class="price"></span>
+        <span class="place"><strong class="title"></strong><span class="location"></span></span>
+        <span class="size"><span class="area"></span><span class="per-m2"></span></span>
+        <span class="deal"><span class="track"><span class="bar"></span></span><span class="verdict"></span></span>
+      </summary>
+      <div class="more">
+        <p class="features"></p>
+        <p class="compared"></p>
+        <div class="history"></div>
+        <a class="link" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+    </details>
+  </template>
+</body>
+</html>
