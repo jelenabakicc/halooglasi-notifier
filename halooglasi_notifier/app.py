@@ -44,6 +44,6 @@ def main() -> None:
     if settings.run_once:
         log.info("Running single check …")
         if not monitor.check():
-            sys.exit(1)  # so cron and GitHub Actions show the failure
+            sys.exit(1)  # so whoever started it sees the failure
     else:
         run_forever(monitor, settings.check_interval)
